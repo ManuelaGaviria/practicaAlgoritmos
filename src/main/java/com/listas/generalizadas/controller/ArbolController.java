@@ -6,10 +6,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/arbol")
+@CrossOrigin(origins = "http://localhost:3000", allowCredentials = "true")
 public class ArbolController {
 
     private final ArbolN arbol;
@@ -18,16 +20,13 @@ public class ArbolController {
         this.arbol = new ArbolN();
     }
 
-    @PostMapping("/insertar")
-    public String insertar(@RequestBody InsertarRequest request) {
-        boolean ok = arbol.insertar(
-                request.getCedulaPadre(),
-                request.getNombre(),
-                request.getCedula(),
-                request.getEdad()
-        );
-        return ok ? "Nodo insertado correctamente"
-                : "No se pudo insertar (padre no encontrado o cédula duplicada)";
+    @PostMapping(value = "/insertar", consumes = "application/json", produces = "application/json")
+    public ResponseEntity<Map<String,Object>> insertar(@RequestBody InsertarRequest request) {
+        boolean ok = arbol.insertar(request.getCedulaPadre(), request.getNombre(), request.getCedula(), request.getEdad());
+        return (ok)
+                ? ResponseEntity.ok(Map.of("exito", true, "mensaje", "Nodo insertado correctamente"))
+                : ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("exito", false, "mensaje", "No se pudo insertar (padre no encontrado o cédula duplicada)"));
     }
 
     @GetMapping("/imprimir")
@@ -36,14 +35,22 @@ public class ArbolController {
         return ArbolPrinter.imprimir(arbol.getRaiz());
     }
 
-    @DeleteMapping("/eliminar/{cedula}")
-    public ResponseEntity<String> eliminar(@PathVariable int cedula) {
+    @DeleteMapping(value = "/eliminar/{cedula}", produces = "application/json")
+    public ResponseEntity<Map<String, Object>> eliminar(@PathVariable int cedula) {
         boolean ok = arbol.eliminar(cedula);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("exito", ok);
+
         if (ok) {
-            return ResponseEntity.ok("Eliminado con éxito.\n\n" + ArbolPrinter.imprimir(arbol.getRaiz()));
+            body.put("mensaje", "Eliminado con éxito.");
+            // opcional: devolver representación del árbol para refrescar UI
+            body.put("arbol", ArbolPrinter.imprimir(arbol.getRaiz()));
+            return ResponseEntity.ok(body);
+        } else {
+            body.put("mensaje", "No se encontró la cédula " + cedula + " o no fue posible eliminar.");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
         }
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body("No se encontró la cédula " + cedula + " o no fue posible eliminar.");
     }
 
     @PutMapping(value = "/actualizar", consumes = "application/json")
@@ -315,6 +322,21 @@ public class ArbolController {
                     // opcional: "arbol": ArbolPrinter.imprimir(arbol.getRaiz())
             ));
         };
+    }
+
+    @GetMapping(value = "/personas", produces = "application/json")
+    public ResponseEntity<?> listarPersonas() {
+        java.util.List<ArbolRelations.PersonView> personas = arbol.listarPersonas();
+        return ResponseEntity.ok(java.util.Map.of(
+                "exito", true,
+                "total", personas.size(),
+                "lista", personas.stream().map(p -> java.util.Map.of(
+                        "id", p.cedula,
+                        "nombre", p.nombre,
+                        "cedula", p.cedula,
+                        "edad", p.edad
+                )).toList()
+        ));
     }
 
     private void imprimirRec(com.listas.generalizadas.model.Nodo r, int nivel, StringBuilder sb) {

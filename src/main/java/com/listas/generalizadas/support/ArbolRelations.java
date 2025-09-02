@@ -2,6 +2,11 @@ package com.listas.generalizadas.support;
 
 import com.listas.generalizadas.model.Nodo;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+
 /** Consultas de relaciones familiares (padre, hijos, etc.). */
 public final class ArbolRelations {
     private ArbolRelations() {}
@@ -325,6 +330,33 @@ public final class ArbolRelations {
             if (hijos != null) {
                 collectDescendants(hijos, nivel + 1, out, pv);
             }
+        }
+    }
+
+    // ===== Listar todas las personas del árbol =====
+    public static List<PersonView> listarPersonas(Nodo raiz) {
+        if (raiz == null) return List.of();
+
+        // Usamos un mapa para evitar duplicados por cédula (por si aparecen cabeceras)
+        LinkedHashMap<Integer, PersonView> acc = new LinkedHashMap<>();
+        dfsRecolectar(raiz, raiz, acc);
+
+        // Orden: nombre asc (case-insensitive), y cédula asc como desempate
+        ArrayList<PersonView> out = new ArrayList<>(acc.values());
+        out.sort(Comparator
+                .comparing((PersonView p) -> p.nombre == null ? "" : p.nombre.toLowerCase())
+                .thenComparingInt(p -> p.cedula));
+        return out;
+    }
+
+    // DFS que agrega cada elemento como PersonView y desciende a sus hijos
+    private static void dfsRecolectar(Nodo raiz, Nodo elem, java.util.Map<Integer, PersonView> acc) {
+        PersonView pv = toView(elem);
+        acc.put(pv.cedula, pv);
+
+        Nodo hijos = (elem == raiz) ? rootChildrenStart(raiz) : childrenStart(elem);
+        for (Nodo c = hijos; c != null; c = c.getLiga()) {
+            dfsRecolectar(raiz, c, acc);
         }
     }
 

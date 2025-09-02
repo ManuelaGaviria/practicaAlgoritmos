@@ -4,6 +4,8 @@ import com.listas.generalizadas.model.Nodo;
 import com.listas.generalizadas.support.*;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 public class ArbolN {
 
@@ -117,6 +119,10 @@ public class ArbolN {
         ArbolLevels.LevelDeletionResult res = ArbolLevels.eliminarNivel(this.raiz, nivel);
         this.raiz = res.nuevaRaiz; // puede ser null o la misma instancia actualizada
         return res.info;
+    }
+
+    public List<ArbolRelations.PersonView> listarPersonas() {
+        return ArbolRelations.listarPersonas(this.raiz);
     }
 
 }

@@ -121,8 +121,8 @@ public class ArbolN {
         return res.info;
     }
 
-    public List<ArbolRelations.PersonView> listarPersonas() {
-        return ArbolRelations.listarPersonas(this.raiz);
+    public java.util.List<ArbolRelations.PersonWithParentView> listarPersonasConPadre() {
+        return ArbolRelations.listarPersonasConPadre(this.raiz);
     }
 
 }

@@ -333,6 +333,17 @@ public final class ArbolRelations {
         }
     }
 
+    public static class PersonWithParentView extends PersonView {
+        public Integer padreCedula;   // null si es la raíz
+        public String  padreNombre;   // null si es la raíz
+        public PersonWithParentView(String nombre, int cedula, int edad,
+                                    Integer padreCedula, String padreNombre) {
+            super(nombre, cedula, edad);
+            this.padreCedula = padreCedula;
+            this.padreNombre = padreNombre;
+        }
+    }
+
     // ===== Listar todas las personas del árbol =====
     public static List<PersonView> listarPersonas(Nodo raiz) {
         if (raiz == null) return List.of();
@@ -357,6 +368,46 @@ public final class ArbolRelations {
         Nodo hijos = (elem == raiz) ? rootChildrenStart(raiz) : childrenStart(elem);
         for (Nodo c = hijos; c != null; c = c.getLiga()) {
             dfsRecolectar(raiz, c, acc);
+        }
+    }
+
+    // Listar personas incluyendo cédula del padre
+    public static java.util.List<PersonWithParentView> listarPersonasConPadre(Nodo raiz) {
+        if (raiz == null) return java.util.List.of();
+
+        java.util.LinkedHashMap<Integer, PersonWithParentView> acc = new java.util.LinkedHashMap<>();
+
+        // raíz (sin padre)
+        PersonView rootPV = toView(raiz);
+        acc.put(rootPV.cedula, new PersonWithParentView(
+                rootPV.nombre, rootPV.cedula, rootPV.edad, null, null
+        ));
+
+        // hijos de la raíz
+        Nodo hijosRaiz = rootChildrenStart(raiz);
+        for (Nodo c = hijosRaiz; c != null; c = c.getLiga()) {
+            recolectarConPadre(raiz, c, rootPV, acc);
+        }
+
+        // Orden: nombre asc (case-insensitive), luego cédula
+        java.util.ArrayList<PersonWithParentView> out = new java.util.ArrayList<>(acc.values());
+        out.sort(java.util.Comparator
+                .comparing((PersonWithParentView p) -> p.nombre == null ? "" : p.nombre.toLowerCase())
+                .thenComparingInt(p -> p.cedula));
+        return out;
+    }
+
+    // DFS que agrega (persona, padre) y baja a hijos
+    private static void recolectarConPadre(Nodo raiz, Nodo elem, PersonView parentPV,
+                                           java.util.Map<Integer, PersonWithParentView> acc) {
+        PersonView pv = toView(elem);
+        acc.put(pv.cedula, new PersonWithParentView(
+                pv.nombre, pv.cedula, pv.edad, parentPV.cedula, parentPV.nombre
+        ));
+
+        Nodo hijos = childrenStart(elem); // estricta: cabecera -> head.liga ; persona -> null
+        for (Nodo c = hijos; c != null; c = c.getLiga()) {
+            recolectarConPadre(raiz, c, pv, acc);
         }
     }
 

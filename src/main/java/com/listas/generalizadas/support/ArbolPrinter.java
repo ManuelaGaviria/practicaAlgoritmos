@@ -8,11 +8,11 @@ public final class ArbolPrinter {
 
     public static String imprimir(Nodo raiz) {
         StringBuilder sb = new StringBuilder();
-        imprimirRec(raiz, 0, sb);
+        imprimirRec(raiz, raiz, 0, sb);
         return sb.toString();
     }
 
-    private static void imprimirRec(Nodo r, int nivel, StringBuilder sb) {
+    private static void imprimirRec(Nodo r, Nodo raiz, int nivel, StringBuilder sb) {
         if (r == null) return;
 
         if (r.getSw() == 0) {
@@ -22,24 +22,24 @@ public final class ArbolPrinter {
                     .append(" [ced=").append(r.getCedula())
                     .append(", edad=").append(r.getEdad()).append("]\n");
 
-            // Si esta persona tiene cabecera de hijos colgando en liga, imprimir hijos
-            if (r.getLiga() != null && r.getLiga().getSw() == 1) {
-                imprimirHijosDesdeCabecera(r.getLiga(), nivel + 1, sb);
+            // Solo si ES la raíz, sus hijos cuelgan de una cabecera en raiz.liga
+            if (r == raiz && r.getLiga() != null && r.getLiga().getSw() == 1) {
+                imprimirHijosDesdeCabecera(r.getLiga(), raiz, nivel + 1, sb);
             }
             return;
         }
 
-        // r es cabecera (sw=1)
-        imprimirHijosDesdeCabecera(r, nivel, sb);
+        // r es cabecera (sw=1): imprime su dueño (si tiene head) y sus hijos
+        imprimirHijosDesdeCabecera(r, raiz, nivel, sb);
 
-        // continuar con lo que esté a la derecha de esta cabecera (si forma parte de otra lista)
-        imprimirRec(r.getLiga(), nivel, sb);
     }
 
-    private static void imprimirHijosDesdeCabecera(Nodo cabecera, int nivel, StringBuilder sb) {
+    private static void imprimirHijosDesdeCabecera(Nodo cabecera, Nodo raiz, int nivel, StringBuilder sb) {
         if (cabecera.getLigaLista() != null) {
             // Cabecera con head (no-raíz)
             Nodo head = cabecera.getLigaLista();
+
+            // Imprimir el dueño (padre)
             sb.append("  ".repeat(nivel))
                     .append("- ").append(head.getNombre())
                     .append(" [ced=").append(head.getCedula())
@@ -47,12 +47,12 @@ public final class ArbolPrinter {
 
             // Hijos desde head.liga
             for (Nodo c = head.getLiga(); c != null; c = c.getLiga()) {
-                imprimirRec(c, nivel + 1, sb);
+                imprimirRec(c, raiz, nivel + 1, sb);
             }
         } else {
             // Cabecera sin head (caso raíz): hijos cuelgan en cabecera.liga
             for (Nodo c = cabecera.getLiga(); c != null; c = c.getLiga()) {
-                imprimirRec(c, nivel, sb); // nivel ya es el de “debajo de la raíz”
+                imprimirRec(c, raiz, nivel, sb); // nivel ya es “debajo de la raíz”
             }
         }
     }

@@ -3,10 +3,12 @@ package com.listas.generalizadas.controller;
 import com.listas.generalizadas.service.ArbolN;
 import com.listas.generalizadas.support.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -29,10 +31,21 @@ public class ArbolController {
                 .body(Map.of("exito", false, "mensaje", "No se pudo insertar (padre no encontrado o cédula duplicada)"));
     }
 
-    @GetMapping("/imprimir")
+    @GetMapping(value = "/imprimir", produces = MediaType.TEXT_PLAIN_VALUE)
     public String imprimir() {
-        // Usamos el printer externo
         return ArbolPrinter.imprimir(arbol.getRaiz());
+    }
+
+    @GetMapping(value = "/imprimir-json", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> imprimirJson() {
+        var dto = ArbolJson.toJson(arbol.getRaiz());
+        if (dto == null) {
+            return ResponseEntity.ok(java.util.Map.of(
+                    "mensaje", "El árbol está vacío.",
+                    "arbol", null
+            ));
+        }
+        return ResponseEntity.ok(dto);
     }
 
     @DeleteMapping(value = "/eliminar/{cedula}", produces = "application/json")
@@ -53,23 +66,43 @@ public class ArbolController {
         }
     }
 
-    @PutMapping(value = "/actualizar", consumes = "application/json")
-    public ResponseEntity<String> actualizar(@RequestBody ActualizarRequest req) {
-        ArbolUpdate.UpdateResult r = arbol.actualizar(
+    @PutMapping(value = "/actualizar", consumes = "application/json", produces = "application/json")
+    public ResponseEntity<java.util.Map<String, Object>> actualizar(@RequestBody ActualizarRequest req) {
+        var r = arbol.actualizar(
                 req.getCedulaActual(),
                 req.getNombre(),
                 req.getCedula(),
                 req.getEdad()
         );
-        return switch (r) {
-            case OK -> ResponseEntity.ok("Actualizado.\n\n" + ArbolPrinter.imprimir(arbol.getRaiz()));
-            case DUPLICATE_CEDULA -> ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body("No se puede actualizar: la cédula " + req.getCedula() + " ya existe.");
-            case NOT_FOUND -> ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("No se encontró la cédula " + req.getCedulaActual() + ".");
-            case NO_CHANGES -> ResponseEntity.badRequest()
-                    .body("No se envió ningún cambio (nombre, cédula o edad).");
-        };
+
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        switch (r) {
+            case OK -> {
+                body.put("exito", true);
+                body.put("mensaje", "Actualizado con éxito.");
+                // opcional: devolver impresión para refrescar vista
+                body.put("arbol", ArbolPrinter.imprimir(arbol.getRaiz()));
+                return ResponseEntity.ok(body);
+            }
+            case DUPLICATE_CEDULA -> {
+                body.put("exito", false);
+                body.put("mensaje", "No se puede actualizar: la cédula " + req.getCedula() + " ya existe.");
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+            }
+            case NOT_FOUND -> {
+                body.put("exito", false);
+                body.put("mensaje", "No se encontró la cédula " + req.getCedulaActual() + ".");
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+            }
+            case NO_CHANGES -> {
+                body.put("exito", false);
+                body.put("mensaje", "No se envió ningún cambio (nombre, cédula o edad).");
+                return ResponseEntity.badRequest().body(body);
+            }
+        }
+        body.put("exito", false);
+        body.put("mensaje", "Ocurrió un error inesperado");
+        return ResponseEntity.badRequest().body(body);
     }
 
     @GetMapping("/padre/{cedula}")
@@ -301,41 +334,63 @@ public class ArbolController {
     }
 
     @DeleteMapping("/eliminar-nivel/{nivel}")
-    public ResponseEntity<?> eliminarNivel(@PathVariable int nivel) {
+    public ResponseEntity<Map<String, Object>> eliminarNivel(@PathVariable int nivel) {
         ArbolLevels.LevelDeletionInfo info = arbol.eliminarNivel(nivel);
         return switch (info.status) {
-            case EMPTY -> ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("mensaje", "El árbol está vacío.", "nivel", nivel));
-            case BAD_LEVEL -> ResponseEntity.badRequest()
-                    .body(Map.of("mensaje", "El nivel debe ser >= 1.", "nivel", nivel));
-            case NO_CHANGES -> ResponseEntity.ok(Map.of(
-                    "mensaje", "No había nodos en ese nivel (sin cambios).",
-                    "nivel", nivel,
-                    "eliminados", 0,
-                    "promovidos", 0
-            ));
-            case OK -> ResponseEntity.ok(Map.of(
-                    "mensaje", "Nivel eliminado correctamente.",
-                    "nivel", nivel,
-                    "eliminados", info.eliminados,
-                    "promovidos", info.promovidos
-                    // opcional: "arbol": ArbolPrinter.imprimir(arbol.getRaiz())
-            ));
+            case EMPTY -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                    Map.of(
+                            "status", "EMPTY",
+                            "mensaje", "El árbol está vacío.",
+                            "nivel", nivel
+                    )
+            );
+            case BAD_LEVEL -> ResponseEntity.badRequest().body(
+                    Map.of(
+                            "status", "BAD_LEVEL",
+                            "mensaje", "El nivel debe ser >= 1.",
+                            "nivel", nivel
+                    )
+            );
+            case NO_CHANGES -> ResponseEntity.ok(
+                    Map.of(
+                            "status", "NO_CHANGES",
+                            "mensaje", "No había nodos en ese nivel (sin cambios).",
+                            "nivel", nivel,
+                            "eliminados", 0,
+                            "promovidos", 0
+                    )
+            );
+            case OK -> ResponseEntity.ok(
+                    Map.of(
+                            "status", "OK",
+                            "mensaje", "Nivel eliminado correctamente.",
+                            "nivel", nivel,
+                            "eliminados", info.eliminados,
+                            "promovidos", info.promovidos
+                    )
+            );
         };
     }
 
     @GetMapping(value = "/personas", produces = "application/json")
     public ResponseEntity<?> listarPersonas() {
-        java.util.List<ArbolRelations.PersonView> personas = arbol.listarPersonas();
-        return ResponseEntity.ok(java.util.Map.of(
+        var personas = arbol.listarPersonasConPadre();
+
+        var lista = personas.stream().map(p -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", p.cedula);            // value para tu <Select />
+            m.put("nombre", p.nombre);
+            m.put("cedula", p.cedula);
+            m.put("edad", p.edad);
+            m.put("cedulaPadre", p.padreCedula);   // puede ser null (raíz)
+            m.put("nombrePadre", p.padreNombre);   // puede ser null (raíz)
+            return m;
+        }).toList();
+
+        return ResponseEntity.ok(Map.of(
                 "exito", true,
-                "total", personas.size(),
-                "lista", personas.stream().map(p -> java.util.Map.of(
-                        "id", p.cedula,
-                        "nombre", p.nombre,
-                        "cedula", p.cedula,
-                        "edad", p.edad
-                )).toList()
+                "total", lista.size(),
+                "lista", lista
         ));
     }
 

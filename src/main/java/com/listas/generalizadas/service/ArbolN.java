@@ -50,11 +50,9 @@ public class ArbolN {
         return true;
     }
 
-    // (Opcional) Si quieres mantener el endpoint /imprimir actual, puedes delegar aquí:
     public String imprimir() {
         return ArbolPrinter.imprimir(raiz);
     }
-
 
     public boolean eliminar(int cedula) {
         ArbolDelete.DeleteResult res = ArbolDelete.eliminar(this.raiz, cedula);
